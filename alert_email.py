@@ -16,7 +16,7 @@ SETTINGS_F = os.path.join(HERE, "email_settings.json")
 PASS_F = os.path.join(HERE, "gmail_app_password.txt")
 EXTRA = os.path.join(E.DATA, "alert_extra")
 DASHBOARD = "https://yonesyew.github.io/edinet-dashboard/"
-EXTRA_V = 1
+EXTRA_V = 2
 
 
 def enabled():
@@ -24,7 +24,7 @@ def enabled():
 
 
 # ---------- extra fields not kept by edinet_pull: funding, full purpose, 60-day trades ----------
-TRADE_RX = re.compile(r"(\d{4})年(\d{1,2})月(\d{1,2})日[^\d]{0,12}?(\d{1,3}(?:,\d{3})*)(\d+\.\d{2})(市場内|市場外)(取得|処分)(?:([\d,]+(?:\.\d+)?)円)?")
+TRADE_RX = re.compile(r"((?:令和)?\d{1,4})年(\d{1,2})月(\d{1,2})日[^\d]{0,12}?(\d{1,3}(?:,\d{3})*)(\d+\.\d{2})(市場内|市場外)(取得|処分)(?:([\d,]+(?:\.\d+)?)円)?")
 
 
 def extra(did, k):
@@ -55,6 +55,7 @@ def extra(did, k):
         elif el.startswith("DetailsOfAcquisitionsAndDisposals") and E.val(v):
             for m in TRADE_RX.finditer(E.nk(v)):
                 y, mo, dd, q, _r, where, kind, px = m.groups()
+                y = str(2018 + int(y[2:])) if y.startswith("令和") else y  # Reiwa era: R1 = 2019
                 out["trades"].append({"d": f"{y}-{int(mo):02d}-{int(dd):02d}", "q": int(q.replace(",", "")),
                                       "mkt": where == "市場内", "buy": kind == "取得",
                                       "px": float(px.replace(",", "")) if px else None})
@@ -72,12 +73,12 @@ PROPOSAL_TOPICS = [
     (r"役員の構成|役員の数", "board changes"),
     (r"上場の廃止|上場廃止|非公開化", "the company's listing (delisting / take-private)"),
     (r"資本政策", "capital policy"),
-    (r"配当", "dividend policy"),
-    (r"株主還元|自己株式の(取得|買)|自社株買", "shareholder returns / buybacks"),
+    (r"配当|増配", "dividend policy"),
+    (r"株主還元|自己株式.{0,3}(取得|買)|自社株買", "shareholder returns / buybacks"),
     (r"資本金の減少", "capital reduction"),
-    (r"重要な財産の処分|資産.{0,8}(売却|処分|有効活用)", "asset sales / use of assets"),
-    (r"事業の全部又は一部の譲渡|事業.{0,4}(譲渡|売却|休止|廃止)", "selling or closing businesses"),
-    (r"合併|株式交換|株式移転|会社の分割|組織再編|M&A", "M&A / restructuring"),
+    (r"重要な財産の処分|資産.{0,8}(売却|処分|譲渡|有効活用)", "asset sales / use of assets"),
+    (r"事業の全部又は一部の譲渡|事業.{0,8}(譲渡|売却|休止|廃止)", "selling or closing businesses"),
+    (r"合併|株式交換|株式移転|会社の分割|組織再編|業界再編|譲受け|M&A", "M&A / restructuring"),
     (r"議決権が過半数|支配権", "a sale of control to another party"),
     (r"政策保有|持合", "cross-shareholdings"),
 ]
@@ -100,7 +101,7 @@ def proposing(text):
 
 
 def may_trade(text, comp="the company"):
-    if re.search(r"5%超取得行為|100分の5を超える割合(を)?増加", text):
+    if re.search(r"5%超取得行為|5%超.{0,8}増加|100分の5を超える割合(を)?増加", text):
         cheap = " if the price stays at a level it judges cheap" if "割安" in text else ""
         return f"More than 5 more points of {comp}" + cheap + "."
     if re.search(r"追加取得|買い増|保有割合を増加|取得する可能性", text):
@@ -145,6 +146,8 @@ def history(x, pairs, k):
     for r in hist:
         ex = extra(r["id"], k)
         f, h = ex.get("funding"), r.get("held")
+        if not x.get("act"):
+            f = None  # parents / strategic holders report decades-old book cost: not meaningful
         row = {"id": r["id"], "pos": r.get("ev") or (r["t"] or "")[:10], "ratio": r.get("ratio"), "held": h, "chg": None,
                "paid": None, "avg": (f / h) if f and h else None, "first": prev is None}
         if prev is not None and h is not None and prev["held"] is not None:
