@@ -241,6 +241,11 @@ def build(x, pairs, k):
     if held:
         hs += f", {held / 1e6:.2f}M shares"
     hs += "."
+    prev_r = next((r for r in reversed(pairs.get((x["filerCode"], x["issCode"]), [])) if (r["t"] or "", r["id"]) < (x["t"] or "", x["id"])), None)
+    o1, o0 = x.get("out"), (prev_r or {}).get("out")
+    if o1 and o0 and abs(o1 - o0) / o0 > 0.05:
+        hs += (f" {comp}'s share count {'fell' if o1 < o0 else 'rose'} from {o0 / 1e6:,.1f}M to {o1 / 1e6:,.1f}M since the last report, "
+               f"which {'lifted' if o1 < o0 else 'diluted'} the stake.")
     if cur.get("avg"):
         hs += f" Average cost about {yen(cur['avg'])}, from reported funds."
     facts.append(("Holds", hs))
