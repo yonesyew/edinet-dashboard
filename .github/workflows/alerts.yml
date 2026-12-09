@@ -1,0 +1,27 @@
+name: Filing alerts
+on:
+  schedule:
+    - cron: "*/15 6-9 * * 1-5"    # every 15 min, 2:00-5:45 PM Singapore time, Mon-Fri
+    - cron: "0 10 * * 1-5"        # and 6:00 PM
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: edinet-data
+  cancel-in-progress: false
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets to files
+        run: .github/workflows/_setup.sh
+        env:
+          EDINET_KEY: ${{ secrets.EDINET_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_SETTINGS: ${{ secrets.EMAIL_SETTINGS }}
+      - name: Check for new filings and send alerts
+        run: python3 edinet_alert.py --now
+      - name: Save data
+        run: .github/workflows/_commit.sh "Alerts $(TZ=Asia/Singapore date '+%Y-%m-%d %H:%M') SGT"

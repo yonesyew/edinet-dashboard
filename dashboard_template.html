@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Japan 5% holdings tracker</title>
+<meta name="claude:search" content="A dashboard of Japanese large shareholding reports (5% rule filings) from EDINET. Filter the feed of new stakes, increases, reductions and exits by purpose and flags such as known activists or parent companies cutting stakes, and open any company or filer to see its holding history on a step chart. Dense tables with tiles and signal cards, light and dark.">
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--mut:#6b6b66;--line:#e4e3de;--up:#1a7f4b;--down:#c0392b;--new:#2563c9;--warn:#b7791f;--act:#7c3aed;--chip:#efeee9}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--panel:#1f1f1d;--ink:#ecebe6;--mut:#9a9992;--line:#33322f;--up:#3fbf7f;--down:#ef6a5a;--new:#6b9cf0;--warn:#e0a84a;--act:#a78bfa;--chip:#2a2a27}}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:16px 20px 8px;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+.sub{color:var(--mut)}
+.wrap{padding:0 20px 40px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.tile .n{font-size:22px;font-weight:600}
+.tile .l{color:var(--mut);font-size:12px}
+.tile.on{outline:2px solid var(--ink)}
+.signals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}@media(max-width:980px){.signals{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:13px}
+.card.sig{border-top:3px solid var(--line)}.card.s-act{border-top-color:var(--act)}.card.s-cut{border-top-color:var(--down)}.card.s-acc{border-top-color:var(--up)}
+.card .tag{font-style:italic;color:var(--mut);margin:-2px 0 8px}
+.guide{display:grid;gap:4px;font-size:12px;background:var(--chip);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.hsub{font-weight:400;color:var(--mut);font-size:12px}.tdef{display:block;margin:2px 0}.guide b{display:block;font-size:11px;text-transform:none;color:var(--ink)}
+.sigrule{grid-column:1/-1;color:var(--mut);font-size:12px;padding:2px 2px 0}
+.card .hint{color:var(--mut);font-size:11.5px;margin-bottom:6px}
+.mini{width:100%;border-collapse:collapse}
+.mini td{padding:3px 4px;border-top:1px solid var(--line);vertical-align:top}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.grp{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.grp>span{color:var(--mut);margin-right:2px}
+.chip{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:3px 9px;cursor:pointer;font:inherit}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=search],select,input[type=number]{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+input[type=search]{min-width:220px}
+table.main{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+table.main th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--mut);padding:7px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;font-size:12px}
+table.main td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.link{color:inherit;text-decoration:none;border-bottom:1px dotted var(--mut);cursor:pointer}
+.link:hover{border-bottom-color:var(--ink)}
+.en{color:var(--mut);font-size:11.5px}
+.b{display:inline-block;border-radius:4px;padding:1px 6px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b.New{background:color-mix(in srgb,var(--new) 15%,transparent);color:var(--new)}
+.b.Increase{background:color-mix(in srgb,var(--up) 15%,transparent);color:var(--up)}
+.b.Reduction,.b.Dropped{background:color-mix(in srgb,var(--down) 15%,transparent);color:var(--down)}
+.b.Other,.b.Correction{background:var(--chip);color:var(--mut)}
+.flag{display:inline-block;border-radius:4px;padding:0 5px;font-size:11px;margin:1px 2px 0 0;border:1px solid currentColor}
+.flag.act{color:var(--act)}.flag.t-Hard{color:#fff;background:var(--act);border-color:var(--act)}.flag.t-Soft{opacity:.75}.flag.pair{color:var(--new);border-style:dotted}.flag.style{color:var(--mut);border-style:dashed}.flag.pc{color:var(--warn)}.flag.cu{color:var(--warn)}.flag.prop{color:var(--act)}.flag.fi{color:var(--mut)}
+.role{display:inline-block;min-width:58px;font-size:11px;color:var(--mut);text-transform:none}.newtag{color:var(--new);font-size:12px;font-weight:600}.up{color:var(--up)}.down{color:var(--down)}
+.purpose{max-width:380px;color:var(--mut);font-size:11.5px}.purpose-en{max-width:380px;font-size:12.5px;margin:1px 0}
+.cat{font-size:12px;font-weight:600}
+.more{margin:10px 0;text-align:center}
+.more button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+#drawer{position:fixed;top:0;right:0;height:100%;width:min(860px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);transform:translateX(100%);transition:transform .2s;overflow:auto;z-index:10}
+#drawer.open{transform:none}
+#drawer .hd{position:sticky;top:0;background:var(--bg);padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+#drawer .bd{padding:14px 18px}
+#drawer h2{margin:0;font-size:16px}
+.x{font:inherit;font-size:18px;border:0;background:none;color:var(--ink);cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mut);margin:6px 0}
+.legend i{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+svg text{fill:var(--mut);font-size:11px}
+.note{color:var(--mut);font-size:11.5px;margin-top:16px}
+.tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.tabs button{font:inherit;font-weight:600;padding:8px 14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mut);cursor:pointer}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}@media(max-width:900px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.tiers .card{border-top:3px solid var(--act)}.tiers .card.Medium{border-top-color:color-mix(in srgb,var(--act) 60%,transparent)}.tiers .card.Soft{border-top-color:color-mix(in srgb,var(--act) 30%,transparent)}
+.tiers .card .n{font-size:20px;font-weight:600}
+.ftier td{background:var(--chip);font-weight:600;padding:8px}
+.fnote{max-width:420px;font-size:12px}
+.pos{font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Japan 5% holdings tracker</h1>
+  <span class="sub" id="gen"></span>
+  <span class="sub">Source: EDINET large shareholding reports (大量保有報告書 / 変更報告書)</span>
+</header>
+<nav class="tabs"><button data-v="tracker" class="on">Filings tracker</button><button data-v="funds">Activist funds</button></nav>
+<div class="wrap" id="vFunds" hidden></div>
+<div class="wrap" id="vTracker">
+  <div class="tiles" id="tiles"></div>
+  <div class="signals" id="signals"></div>
+  <div class="filters">
+    <div class="grp"><span>Period</span><span id="fPeriod"></span></div>
+    <div class="grp"><span>Event</span><span id="fEvent"></span></div>
+    <div class="grp"><span>Purpose</span><span id="fCat"></span></div>
+    <div class="grp"><span>Flags</span><span id="fFlag"></span></div>
+    <div class="grp"><span>Activist tier</span><span id="fTier"></span></div>
+    <div class="grp"><span>Min change</span><input type="number" id="fMin" min="0" step="0.5" value="0" style="width:64px"> pt</div>
+    <div class="grp"><label><input type="checkbox" id="fHideBroker" checked> Hide broker inventory and stock lending</label></div>
+    <div class="grp"><label><input type="checkbox" id="fHideSpecial"> Hide special-rule institutions (banks, brokers, asset managers)</label></div>
+    <input type="search" id="fQ" placeholder="Search company, ticker, filer…">
+  </div>
+  <div class="sub" id="count" style="margin:0 0 6px"></div>
+  <table class="main">
+    <thead><tr>
+      <th data-k="t">Filed <span class="en">/ position</span></th><th data-k="issuer">Target</th><th data-k="filer">Filer</th><th data-k="event">Event</th>
+      <th class="num" data-k="ratio">Holding</th><th class="num" data-k="prior">Previous</th><th class="num" data-k="delta">Change</th>
+      <th data-k="cat">Purpose</th><th></th>
+    </tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <div class="more"><button id="moreBtn">Show more</button></div>
+  <div class="note">Holding % is the filer's total stake including joint holders. "Previous" is the % stated in the filer's last report, or our own last record when the report omits it. Flags are rule-based guesses from names and the stated purpose; check the filing before trading. Special-rule (特例) reports are filed by banks, brokers and asset managers on a fixed schedule, so they lag real trading by up to a few weeks.</div>
+</div>
+<div id="drawer"><div class="hd"><h2 id="dTitle"></h2><button class="x" id="dClose" aria-label="Close">✕</button></div><div class="bd" id="dBody"></div></div>
+<script>
+const DATA = /*__DATA__*/null;
+const rows = (DATA && DATA.rows) || [];
+rows.forEach(r=>{if(r.cpty===undefined) r.cpty=null; if(r.ev===undefined) r.ev=null; if(r.actTier===undefined) r.actTier=null; if(r.actStyle===undefined) r.actStyle=null; for(const k of ['filer','filerEn','issuer','issuerEn','code','market','purpose','purposeEn','purposeTags','reason','act','cat','event']) if(r[k]==null) r[k]=(k==='act'?null:''); r.jh=r.jh||[]; r.holders=r.holders||1; if(r.ratio===undefined) r.ratio=null; if(r.prior===undefined) r.prior=null; if(r.delta===undefined) r.delta=null;});
+document.getElementById('gen').textContent = DATA ? 'Updated ' + DATA.generated + ' · ' + rows.length.toLocaleString() + ' filings' : 'No data';
+const EVENTS = ['New 5%+','Increase','Reduction','Dropped below 5%','Other change','Correction'];
+const CATS = ['Activist / proposals','Engagement','Take-private / TOB','Control / affiliate','Strategic / cross-holding','Founder / insider','Pure investment','Broker / lending','Other','Unknown'];
+const FLAGS = {act:'Known activist', prop:'Activist purpose', pc:'Parent/affiliate cutting', cu:'Cross-holding unwind', fi:'Founder/insider selling', pair:'Possible buyer/seller match'};
+const PERIODS = [['1d',1],['7d',7],['30d',30],['90d',90],['1y',366],['All',1e5]];
+const st = {period:30, events:new Set(), cats:new Set(), flags:new Set(), tiers:new Set(), q:'', min:0, hideBroker:true, hideSpecial:false, sort:'t', dir:-1, limit:200, rcDays:14, rcTiers:new Set()};
+const latestT = rows.length ? rows[0].t : '';
+const now = latestT ? new Date(latestT.replace(' ','T')+':00+09:00') : new Date();
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct = v => v==null ? '–' : (v*100).toFixed(2)+'%';
+const dpt = v => v==null ? '–' : (v>0?'+':'')+(v*100).toFixed(2)+'pt';
+const evCls = e => e.split(' ')[0].replace('+','').replace('5%','');
+const age = r => (now - new Date(r.t.replace(' ','T')+':00+09:00'))/864e5;
+const docUrl = id => 'https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?' + id;
+const TIERDEF={Hard:'Hard: goes public and confrontational. Proxy fights, campaigns against management, pushes for a sale or tender offer, sometimes bids itself.',Medium:'Medium: files shareholder proposals and public letters, but mostly negotiates privately. Rarely seeks control.',Soft:'Soft: private dialogue and voting. Rarely or never makes public proposals; "may make proposals" in its filing is boilerplate.'};
+function styleBadge(r){return r.actStyle&&r.actStyle!=='Not confirmed'?` <span class="flag style">${esc(r.actStyle)}</span>`:'';}
+function flagsOf(r){const f=[]; if(r.act)f.push('act'); if(r.cat==='Activist / proposals')f.push('prop'); if(r.parentCut)f.push('pc'); if(r.crossUnwind)f.push('cu'); if(r.insiderSell)f.push('fi'); if(r.cpty)f.push('pair'); return f;}
+function flagHtml(r){return flagsOf(r).map(f=>f==='act'?`<span class="flag act t-${esc(r.actTier||'')}" title="${esc(TIERDEF[r.actTier]||'')}">${esc(r.act)} · ${esc(r.actTier||'')}</span>${styleBadge(r)}`:(f==='pair'?pairHtml(r):`<span class="flag ${f}">${FLAGS[f]}</span>`)).join('');}
+function pairHtml(r){if(!r.cpty) return ''; const sell=['Reduction','Dropped below 5%'].includes(r.event); return `<span class="flag pair" title="Inferred: another 5%+ holder moved by a similar amount in this company within about a week. Check the filings to confirm.">Possible ${sell?'buyer':'seller'}: ${esc(r.cpty)}</span>`;}
+function chips(el, items, set, fmt){
+  el.innerHTML = items.map(i=>`<button class="chip" data-v="${esc(i)}">${esc(fmt?fmt(i):i)}</button>`).join('');
+  el.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const v=b.dataset.v; set.has(v)?set.delete(v):set.add(v); b.classList.toggle('on'); st.limit=200; render();});
+}
+const pEl = document.getElementById('fPeriod');
+pEl.innerHTML = PERIODS.map(([l,d])=>`<button class="chip${d===st.period?' on':''}" data-d="${d}">${l}</button>`).join('');
+pEl.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{st.period=+b.dataset.d; pEl.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b)); st.limit=200; render();});
+chips(document.getElementById('fEvent'), EVENTS, st.events);
+chips(document.getElementById('fCat'), CATS, st.cats);
+chips(document.getElementById('fFlag'), Object.keys(FLAGS), st.flags, k=>FLAGS[k]);
+chips(document.getElementById('fTier'), ['Hard','Medium','Soft'], st.tiers);
+document.getElementById('fQ').oninput = e=>{st.q=e.target.value.trim().toLowerCase(); st.limit=200; render();};
+document.getElementById('fMin').oninput = e=>{st.min=(+e.target.value||0)/100; render();};
+document.getElementById('fHideBroker').onchange = e=>{st.hideBroker=e.target.checked; render();};
+document.getElementById('fHideSpecial').onchange = e=>{st.hideSpecial=e.target.checked; render();};
+document.getElementById('moreBtn').onclick = ()=>{st.limit+=300; render();};
+document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k; st.dir = st.sort===k ? -st.dir : -1; st.sort=k; render();});
+
+function base(r){
+  if(age(r) > st.period) return false;
+  if(st.hideBroker && r.cat==='Broker / lending') return false;
+  if(st.hideSpecial && r.special) return false;
+  return true;
+}
+function pass(r){
+  if(!base(r)) return false;
+  if(st.events.size && !st.events.has(r.event)) return false;
+  if(st.cats.size && !st.cats.has(r.cat)) return false;
+  if(st.tiers.size && !st.tiers.has(r.actTier)) return false;
+  if(st.flags.size){const f=flagsOf(r); for(const x of st.flags) if(!f.includes(x)) return false;}
+  if(st.min>0 && !(r.delta!=null && Math.abs(r.delta)>=st.min) && r.event!=='New 5%+') return false;
+  if(st.q){const h=(r.issuer+' '+r.issuerEn+' '+r.code+' '+r.filer+' '+r.filerEn+' '+(r.act||'')+' '+r.jh.join(' ')+' '+r.purposeEn+' '+r.purposeTags).toLowerCase(); if(!h.includes(st.q)) return false;}
+  return true;
+}
+function render(){
+  const base_ = rows.filter(base);
+  const tiles = [['New 5%+','New 5%+ stakes'],['Increase','Increases'],['Reduction','Reductions'],['Dropped below 5%','Dropped below 5%']];
+  const te = document.getElementById('tiles');
+  te.innerHTML = tiles.map(([e,l])=>`<div class="tile${st.events.has(e)?' on':''}" data-e="${e}"><div class="n">${base_.filter(r=>r.event===e).length.toLocaleString()}</div><div class="l">${l}</div></div>`).join('')
+   + `<div class="tile${st.flags.has('act')?' on':''}" data-f="act"><div class="n">${base_.filter(r=>r.act).length}</div><div class="l">Known activist filings</div></div>`
+   + `<div class="tile${st.flags.has('pc')?' on':''}" data-f="pc"><div class="n">${base_.filter(r=>r.parentCut).length}</div><div class="l">Parent/affiliate cuts</div></div>`;
+  te.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{
+    if(t.dataset.e){const e=t.dataset.e; st.events.has(e)?st.events.delete(e):st.events.add(e); document.querySelectorAll('#fEvent .chip').forEach(c=>c.classList.toggle('on',st.events.has(c.dataset.v)));}
+    else {const f=t.dataset.f; st.flags.has(f)?st.flags.delete(f):st.flags.add(f); document.querySelectorAll('#fFlag .chip').forEach(c=>c.classList.toggle('on',st.flags.has(c.dataset.v)));}
+    render();});
+  renderSignals(base_);
+  let list = rows.filter(pass);
+  const k=st.sort, d=st.dir;
+  list.sort((a,b)=>{let x=a[k],y=b[k]; if(x==null) return 1; if(y==null) return -1; return (x>y?1:x<y?-1:0)*d;});
+  document.getElementById('count').textContent = list.length.toLocaleString()+' filings match';
+  const tb = document.getElementById('tb');
+  tb.innerHTML = list.slice(0,st.limit).map(rowHtml).join('');
+  document.getElementById('moreBtn').style.display = list.length>st.limit ? '' : 'none';
+  bindLinks(tb);
+}
+function cut(t,n){return t.length>n?t.slice(0,n)+'…':t;}
+function purposeHtml(r,n){
+  const en = r.purposeEn || r.purposeTags || '';
+  return `${en?`<div class="purpose-en" title="${esc(r.purposeEn||'')}">${esc(cut(en,n))}${r.purposeEn?'':' <span class="en">(summary)</span>'}</div>`:''}<div class="purpose" title="${esc(r.purpose)}">${esc(cut(r.purpose,60))}</div>`;
+}
+function rowHtml(r){
+  const dc = r.delta==null?'':(r.delta>0?'up':'down');
+  return `<tr>
+   <td style="white-space:nowrap">${esc(r.t.slice(0,10))}<div class="en">${r.ev?'position '+esc(r.ev.slice(5)):esc(r.t.slice(11))+' JST'}</div></td>
+   <td><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer||r.issCode)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span></td>
+   <td><a class="link" data-fil="${esc(r.filerCode)}">${esc(r.filer)}</a>${r.filerEn?`<div class="en">${esc(r.filerEn)}</div>`:''}${r.holders>1?`<div class="en">+${r.holders-1} joint holder(s)</div>`:''}<div>${flagHtml(r)}</div></td>
+   <td><span class="b ${evCls(r.event)}">${esc(r.event)}</span>${r.special?'<div class="en">special rule</div>':''}</td>
+   <td class="num"><b>${pct(r.ratio)}</b></td><td class="num">${pct(r.prior)}</td><td class="num ${dc}">${dpt(r.delta)}</td>
+   <td><div class="cat">${esc(r.cat)}</div>${purposeHtml(r,140)}${r.reason?`<div class="en">Reason: ${esc(r.reason.slice(0,80))}</div>`:''}</td>
+   <td><a href="${docUrl(r.id)}" target="_blank" rel="noopener" class="en">Filing ↗</a></td></tr>`;
+}
+function bindLinks(el){
+  el.querySelectorAll('[data-iss]').forEach(a=>a.onclick=()=>openIssuer(a.dataset.iss));
+  el.querySelectorAll('[data-fil]').forEach(a=>a.onclick=()=>openFiler(a.dataset.fil));
+}
+function miniRow(r, role){
+  const who = r.act || r.filerEn || r.filer;
+  const chg = r.event==='New 5%+' ? '<span class="newtag">new stake</span>' : `<span class="${r.delta>0?'up':'down'}">${dpt(r.delta)}</span>`;
+  return `<tr><td class="en" style="white-space:nowrap">${r.t.slice(5,10)}</td><td>
+    <div><span class="role">${role}</span><a class="link" data-fil="${esc(r.filerCode)}" title="${esc(r.filer)}"><b>${esc(who)}</b></a>${r.actTier?` <span class="flag act t-${esc(r.actTier)}" title="${esc(TIERDEF[r.actTier]||'')}">${esc(r.actTier)}</span>${styleBadge(r)}`:''}${r.cpty?' '+pairHtml(r):''}${r.parentCut?' <span class="flag pc">Parent/affiliate</span>':(r.crossUnwind?' <span class="flag cu">Cross-holding</span>':(r.insiderSell?' <span class="flag fi">Founder/insider</span>':''))}</div>
+    <div><span class="role">Target</span><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span></div></td>
+    <td class="num"><b>${pct(r.ratio)}</b><div>${chg}</div></td></tr>`;
+}
+function renderSignals(b){
+  const wk = b.filter(r=>age(r)<=Math.min(st.period,30));
+  const act = wk.filter(r=>(r.act || r.cat==='Activist / proposals') && r.event!=='Correction' && !(r.ratio>0.5)).slice(0,8);
+  const pc = wk.filter(r=>!r.special && !(r.act || r.cat==='Activist / proposals') && ['Reduction','Dropped below 5%'].includes(r.event) && !['Take-private / TOB','Broker / lending'].includes(r.cat) && r.delta!=null && r.delta<=-0.005).sort((a,b)=>a.delta-b.delta).slice(0,8);
+  const acc = wk.filter(r=>!r.special && !(r.act || r.cat==='Activist / proposals') && r.ratio!=null && r.ratio<0.5 && !['Take-private / TOB','Control / affiliate','Founder / insider','Broker / lending'].includes(r.cat) && (r.event==='New 5%+'||r.event==='Increase')).sort((a,b)=>(b.event==='New 5%+'?b.ratio:b.delta||0)-(a.event==='New 5%+'?a.ratio:a.delta||0)).slice(0,8);
+  const card=(c,l)=>`<div class="card sig ${c.cls}"><h3>${c.t}</h3><div class="tag">${c.tag}</div>
+    <div class="guide"><div><b>What it means</b>${c.means}</div><div><b>How to act</b>${c.act}</div><div class="ex"><b>Exit / risk</b>${c.risk}</div>${c.extra?`<div>${c.extra}</div>`:''}</div>
+    <table class="mini"><tr><td></td><td class="en">${c.role} → target company</td><td class="num en">Stake now</td></tr>${l.length?l.map(r=>miniRow(r,c.role)).join(''):'<tr><td></td><td class="en">None in this period</td><td></td></tr>'}</table></div>`;
+  const el=document.getElementById('signals');
+  el.innerHTML = card({cls:'s-act',t:'1 · Activist moves <span class="hsub">(activist funds only: their buying AND selling)</span>',tag:'"Smart money is pushing for change"',role:'Investor',
+      means:'Every move by a named activist or a filer stating activist intent, buying or selling. An activist buying in will likely press the company for higher dividends, buybacks or a sale, which often lifts the share price.',
+      act:'Consider going long the target. Hard activists (public fights, takeover pushes) move prices most; Soft ones engage privately. Repeated increases by the same fund are a stronger signal than one filing.',
+      risk:'Sell when the activist starts reducing or drops below 5%.',
+      extra:'<b>Activist tiers</b><span class="tdef"><span class="flag act t-Hard">Hard</span> public fights, proxy battles, pushes for a sale or tender offer.</span><span class="tdef"><span class="flag act t-Medium">Medium</span> shareholder proposals and letters, mostly negotiated.</span><span class="tdef"><span class="flag act t-Soft">Soft</span> private engagement, rarely public. A <span class="flag style">Value long-only</span> means a value investor that only buys, never shorts.</span>'}, act)
+   + card({cls:'s-cut',t:'2 · Reductions <span class="hsub">(all other holders selling; activist selling is in box 1)</span>',tag:'"A big holder is selling"',role:'Seller',
+      means:'The largest stake cuts by investors, companies, parents and founders (activists, brokers, banks and take-private deals left out; activist selling shows in box 1). More selling may follow, which can hold the price down. A <span class="flag pc">Parent/affiliate</span> badge marks a parent or business partner selling, the classic pair-trade setup. A <span class="flag pair">Possible buyer</span> tag shows who likely took the shares (inferred).',
+      act:'Avoid or short the target while the selling lasts, and look to buy once the seller is done. Pair trade: long the parent, short the subsidiary.',
+      risk:'Check who bought the shares. If a new owner or tender offer is behind it, the price may jump instead.'}, pc)
+   + card({cls:'s-acc',t:'3 · Additions <span class="hsub">(all other holders buying; activist buying is in box 1)</span>',tag:'"Someone is building a stake"',role:'Buyer',
+      means:'New 5%+ stakes and the largest increases by outside investors and companies (activists, parents, founders, banks and take-private deals left out; activist buying shows in box 1). Above ~30% a full takeover bid becomes likely. A <span class="flag pair">Possible seller</span> tag shows who likely sold the block (inferred).',
+      act:'Consider going long the target before any bid. Click the company to see if the buyer keeps adding.',
+      risk:'If the filing already says tender offer, the price is usually near the bid, so upside is small.'}, acc)
+   + `<div class="sigrule"><b>Rule of thumb:</b> one filing is a hint, repeated filings in the same direction are a signal. Filings arrive up to 5 business days after the trade, so check the price chart and the original filing (Filing ↗) before acting. These are screens for research, not recommendations.</div>`;
+  bindLinks(el);
+}
+function openDrawer(title, html){document.getElementById('dTitle').innerHTML=title; const b=document.getElementById('dBody'); b.innerHTML=html; bindLinks(b); document.getElementById('drawer').classList.add('open');}
+document.getElementById('dClose').onclick=()=>document.getElementById('drawer').classList.remove('open');
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('drawer').classList.remove('open');});
+const PAL=['#2563c9','#c0392b','#1a7f4b','#b7791f','#7c3aed','#0e8a8a','#b83280','#5b6470'];
+function chart(series){
+  // series: [{name, pts:[[Date, ratio]]}]
+  const W=800,H=260,L=46,R=12,T=12,B=26;
+  const all=series.flatMap(s=>s.pts); if(!all.length) return '';
+  let x0=Math.min(...all.map(p=>p[0])), x1=Math.max(...all.map(p=>p[0]), +now); if(x1-x0<864e5*30) x0=x1-864e5*30;
+  const ymax=Math.max(0.06,...all.map(p=>p[1]))*1.1;
+  const X=t=>L+(t-x0)/(x1-x0)*(W-L-R), Y=v=>T+(1-v/ymax)*(H-T-B);
+  let g='';
+  const step=ymax>0.3?0.1:ymax>0.12?0.05:0.02;
+  for(let v=0;v<=ymax;v+=step){g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${Math.round(v*100)}%</text>`;}
+  g+=`<line x1="${L}" x2="${W-R}" y1="${Y(.05)}" y2="${Y(.05)}" stroke="currentColor" opacity=".45" stroke-dasharray="4 4"/><text x="${W-R}" y="${Y(.05)-4}" text-anchor="end">5% threshold</text>`;
+  const fmt=t=>{const iso=new Date(t).toISOString(); return (x1-x0<864e5*150)? iso.slice(0,10) : iso.slice(0,7);};
+  for(let i=0;i<=4;i++){const t=x0+(x1-x0)*i/4; g+=`<text x="${X(t)}" y="${H-6}" text-anchor="middle">${fmt(t)}</text>`;}
+  series.forEach((s,i)=>{const c=PAL[i%PAL.length]; let d=''; s.pts.forEach((p,j)=>{d+= j? `H${X(p[0])}V${Y(p[1])}` : `M${X(p[0])},${Y(p[1])}`;}); d+=`H${X(+now)}`;
+    g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="2"/>`+s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${c}"><title>${esc(s.name)} ${new Date(p[0]).toISOString().slice(0,10)}: ${pct(p[1])}</title></circle>`).join('');});
+  const lg=series.map((s,i)=>`<span><i style="background:${PAL[i%PAL.length]}"></i>${esc(s.name)}</span>`).join('');
+  return `<div class="card" style="color:var(--ink)"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Holding % over time">${g}</svg><div class="legend">${lg}</div></div>`;
+}
+const T=r=>+new Date(r.t.replace(' ','T')+':00+09:00');
+function histTable(list, mode){
+  return `<table class="main" style="margin-top:12px"><thead><tr><th>Filed</th><th>${mode==='iss'?'Filer':'Target'}</th><th>Event</th><th class="num">Holding</th><th class="num">Change</th><th>Purpose</th><th></th></tr></thead><tbody>`+
+   list.map(r=>`<tr><td style="white-space:nowrap">${r.t.slice(0,10)}${r.ev?`<div class="en">position ${esc(r.ev.slice(5))}</div>`:''}</td><td>${mode==='iss'?`<a class="link" data-fil="${esc(r.filerCode)}">${esc(r.filer)}</a><div>${flagHtml(r)}</div>`:`<a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span>`}</td><td><span class="b ${evCls(r.event)}">${esc(r.event)}</span></td><td class="num"><b>${pct(r.ratio)}</b></td><td class="num ${r.delta>0?'up':r.delta<0?'down':''}">${dpt(r.delta)}</td><td><div class="cat">${esc(r.cat)}</div>${purposeHtml(r,110)}</td><td><a class="en" href="${docUrl(r.id)}" target="_blank" rel="noopener">Filing ↗</a></td></tr>`).join('')+'</tbody></table>';
+}
+function openIssuer(code){
+  const list=rows.filter(r=>r.issCode===code && r.ratio!=null && r.event!=='Correction');
+  if(!list.length) return;
+  const by={}; list.slice().reverse().forEach(r=>{(by[r.filerCode]=by[r.filerCode]||{name:r.act||r.filer,pts:[],last:r}).pts.push([T(r),r.ratio]); by[r.filerCode].last=r;});
+  const ser=Object.values(by).sort((a,b)=>b.last.ratio-a.last.ratio).slice(0,8);
+  const cur=Object.values(by).map(s=>s.last).filter(r=>r.ratio>=0.05).sort((a,b)=>b.ratio-a.ratio);
+  const r0=list[0];
+  openDrawer(`${esc(r0.issuerEn||r0.issuer)} <span class="en">${r0.issuerEn?esc(r0.issuer)+' · ':''}${esc(r0.code)} ${esc(r0.market)}</span>`,
+    `<div class="sub" style="margin-bottom:8px">${cur.length} holder(s) currently above 5% in our data, ${list.length} filings tracked. Sum of reported 5%+ stakes: <b>${pct(cur.reduce((s,r)=>s+r.ratio,0))}</b></div>`+chart(ser)+histTable(list,'iss'));
+}
+function openFiler(code){
+  const list=rows.filter(r=>r.filerCode===code);
+  if(!list.length) return;
+  const latest={}; list.forEach(r=>{if(!latest[r.issCode]) latest[r.issCode]=r;});
+  const pos=Object.values(latest).filter(r=>r.ratio!=null).sort((a,b)=>b.ratio-a.ratio);
+  const r0=list[0];
+  const posT=`<div class="card"><h3>Latest position per company (${pos.length})</h3><table class="mini">`+pos.map(r=>`<tr><td><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span></td><td class="num"><b>${pct(r.ratio)}</b></td><td class="num ${r.delta>0?'up':r.delta<0?'down':''}">${r.event==='New 5%+'?'new':dpt(r.delta)}</td><td class="en">${r.t.slice(0,10)}</td></tr>`).join('')+`</table></div>`;
+  openDrawer(`${esc(r0.filer)} <span class="en">${esc(r0.filerEn)}</span> ${flagHtml({...r0,cat:'',parentCut:false,crossUnwind:false,insiderSell:false})}`, posT+histTable(list,'fil'));
+}
+const FUNDS=(DATA&&DATA.funds)||[];
+const TIERS=['Hard','Medium','Soft'];
+const TIERLONG={Hard:'Public and confrontational: proxy fights, campaigns against management, pushes for a sale or tender offer, sometimes bids itself.',Medium:'Files shareholder proposals and public letters, but mostly negotiates privately. Rarely seeks control.',Soft:'Private dialogue and voting. Rarely or never goes public; "may make proposals" in its filing is boilerplate.'};
+const TYPEDEF={'Value long-only':'Long-only value investor: buys and holds, no shorting or leverage.','Hedge fund':'Hedge fund: can short and use leverage; often event-driven.','Own capital':'Invests its own and family money, not outside clients.','Family office':'Invests a family\'s own wealth.','Not confirmed':'Fund type not confirmed.'};
+function fundStats(f){
+  const list=rows.filter(r=>r.act===f.name);
+  const latest={}; list.forEach(r=>{if(r.event!=='Correction'&&!latest[r.issCode]) latest[r.issCode]=r;});
+  const pos=Object.values(latest).filter(r=>r.ratio!=null&&r.ratio>=0.05&&r.event!=='Dropped below 5%').sort((a,b)=>b.ratio-a.ratio);
+  const y=list.filter(r=>age(r)<=366);
+  return {list,pos,n12:y.length,nNew:y.filter(r=>r.event==='New 5%+').length,nUp:y.filter(r=>r.event==='Increase').length,nDn:y.filter(r=>r.event==='Reduction'||r.event==='Dropped below 5%').length,last:list[0]};
+}
+function styleTag(s){return s&&s!=='Not confirmed'?`<span class="flag style" title="${esc(TYPEDEF[s]||'')}">${esc(s)}</span>`:'<span class="en" title="Fund type not confirmed">–</span>';}
+function renderFunds(){
+  const el=document.getElementById('vFunds');
+  const S=FUNDS.map(f=>({f,s:fundStats(f)}));
+  const tierCards=TIERS.map(t=>{const g=S.filter(x=>x.f.tier===t);return `<div class="card ${t}"><h3><span class="flag act t-${t}">${t}</span> ${g.length} funds</h3><div style="margin-bottom:6px">${esc(TIERLONG[t])}</div><div class="en">${g.reduce((a,x)=>a+x.s.pos.length,0)} current 5%+ positions · ${g.reduce((a,x)=>a+x.s.n12,0)} filings in the last 12 months</div></div>`;}).join('');
+  const types=Object.entries(TYPEDEF).filter(([k])=>k!=='Not confirmed').map(([k,v])=>`<span><span class="flag style">${esc(k)}</span> ${esc(v.split(': ')[1]||v)}</span>`).join(' &nbsp; ');
+  const body=TIERS.map(t=>`<tr class="ftier"><td colspan="6">${t} activists</td></tr>`+S.filter(x=>x.f.tier===t).map(({f,s})=>`<tr>
+    <td><a class="link" data-fund="${esc(f.name)}"><b>${esc(f.name)}</b></a><div><span class="flag act t-${t}">${t}</span>${styleTag(f.style)}</div></td>
+    <td class="fnote">${esc(f.note)}</td>
+    <td class="num">${s.n12||'–'}${s.n12?`<div class="en">${s.nNew} new · ${s.nUp} up · ${s.nDn} down</div>`:''}</td>
+    <td class="num"><b>${s.pos.length||'–'}</b></td>
+    <td class="pos">${s.pos.slice(0,4).map(r=>`<div><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span> <b>${pct(r.ratio)}</b></div>`).join('')}${s.pos.length>4?`<div><a class="link" data-fund="${esc(f.name)}">+${s.pos.length-4} more</a></div>`:''}</td>
+    <td style="white-space:nowrap">${s.last?s.last.t.slice(0,10):'<span class="en">none in data</span>'}</td></tr>`).join('')).join('');
+  const rc=rows.filter(r=>r.act&&r.event!=='Correction'&&age(r)<=st.rcDays&&(!st.rcTiers.size||st.rcTiers.has(r.actTier))).sort((a,b)=>b.t.localeCompare(a.t));
+  const rcRows=rc.map(r=>{const chg=r.event==='New 5%+'?'<span class="newtag">new stake</span>':`<span class="${r.delta>0?'up':r.delta<0?'down':''}">${dpt(r.delta)}</span>`;
+    const lag=r.ev?Math.round((new Date(r.t.slice(0,10))-new Date(r.ev))/864e5):null;
+    return `<tr><td style="white-space:nowrap">${esc(r.ev||'–')}${lag!=null?`<div class="en">${lag}d before filing</div>`:''}</td><td style="white-space:nowrap">${esc(r.t.slice(0,10))}</td>
+    <td><a class="link" data-fund="${esc(r.act)}"><b>${esc(r.act)}</b></a> <span class="flag act t-${esc(r.actTier)}">${esc(r.actTier)}</span></td>
+    <td><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span></td>
+    <td><span class="b ${evCls(r.event)}">${esc(r.event)}</span></td><td class="num"><b>${pct(r.ratio)}</b></td><td class="num">${chg}</td>
+    <td><a href="${docUrl(r.id)}" target="_blank" rel="noopener" class="en">Filing ↗</a></td></tr>`;}).join('');
+  const rcSec=`<div class="card" style="margin-bottom:14px"><h3 style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">Recent changes <span class="hsub">every activist filing in the last</span> ${[7,14,30].map(d=>`<button class="chip${st.rcDays===d?' on':''}" data-rc="${d}">${d} days</button>`).join('')} <span class="hsub">tier</span> ${TIERS.map(t=>`<button class="chip${st.rcTiers.has(t)?' on':''}" data-rct="${t}">${t}</button>`).join('')} <span class="hsub">${rc.length} filings · ${rc.filter(r=>r.event==='New 5%+'||r.event==='Increase').length} buys · ${rc.filter(r=>r.event==='Reduction'||r.event==='Dropped below 5%').length} sells</span></h3>
+  <div class="hint">Position date is when the stake actually changed (the date the reporting duty arose). Funds have 5 business days to file, so the filed date is usually later.</div>
+  ${rc.length?`<table class="main"><thead><tr><th>Position date</th><th>Filed</th><th>Fund</th><th>Target</th><th>Event</th><th class="num">Holding</th><th class="num">Change</th><th></th></tr></thead><tbody>${rcRows}</tbody></table>`:'<div class="sub">No activist filings in this period.</div>'}</div>`;
+  el.innerHTML=`<h2 style="font-size:16px;margin:6px 0 4px">Activist funds we track</h2>
+  <div class="sub" style="margin-bottom:10px">${FUNDS.length} funds, grouped by how hard they push. Positions are from their EDINET 5% filings over the last 12 months. Click a fund for every filing and position, or a company for its shareholder history.</div>
+  ${rcSec}
+  <div class="tiers">${tierCards}</div>
+  <div class="legend" style="margin-bottom:8px">${types}</div>
+  <table class="main"><thead><tr><th>Fund</th><th>Who they are</th><th class="num">Filings (12m)</th><th class="num">Positions ≥5%</th><th>Largest current positions</th><th>Latest filing</th></tr></thead><tbody>${body}</tbody></table>
+  <div class="note">Tier and fund type are our judgement from each fund's public record and filing language, not an official category. "Positions ≥5%" is each company's latest filing from that fund showing 5% or more; stakes that fell below 5% drop out. Funds with no filings had no 5% reports in the period we hold.</div>`;
+  el.querySelectorAll('[data-fund]').forEach(a=>a.onclick=()=>openFund(a.dataset.fund));
+  el.querySelectorAll('[data-rc]').forEach(b=>b.onclick=()=>{st.rcDays=+b.dataset.rc; renderFunds();});
+  el.querySelectorAll('[data-rct]').forEach(b=>b.onclick=()=>{const t=b.dataset.rct; st.rcTiers.has(t)?st.rcTiers.delete(t):st.rcTiers.add(t); renderFunds();});
+  bindLinks(el);
+}
+function openFund(name){
+  const f=FUNDS.find(x=>x.name===name); if(!f) return; const s=fundStats(f);
+  const fs={q:'',status:'cur',ev:'all',days:1e5,iss:null};
+  const latest={}; s.list.forEach(r=>{if(r.event!=='Correction'&&!latest[r.issCode]) latest[r.issCode]=r;});
+  const cnt={}; s.list.forEach(r=>{cnt[r.issCode]=(cnt[r.issCode]||0)+1;});
+  const all=Object.values(latest).sort((a,b)=>(b.ratio||0)-(a.ratio||0));
+  const isCur=r=>r.ratio!=null&&r.ratio>=0.05&&r.event!=='Dropped below 5%';
+  const hay=r=>(r.issuer+' '+(r.issuerEn||'')+' '+r.code).toLowerCase();
+  const chips=(key,opts)=>opts.map(([v,l])=>`<button class="chip${fs[key]===v?' on':''}" data-fk="${key}" data-fv="${v}">${l}</button>`).join('');
+  const BUY=['New 5%+','Increase'], SELL=['Reduction','Dropped below 5%'];
+  function draw(){
+    const q=fs.q.trim().toLowerCase();
+    const pos=all.filter(r=>(fs.status==='all'||(fs.status==='cur'?isCur(r):!isCur(r)))&&(!q||hay(r).includes(q)));
+    const hist=s.list.filter(r=>(!fs.iss||r.issCode===fs.iss)&&(!q||hay(r).includes(q))&&age(r)<=fs.days&&(fs.ev==='all'||(fs.ev==='buy'?BUY:SELL).includes(r.event)));
+    document.getElementById('fFil').innerHTML=`<div class="grp"><span>Positions</span>${chips('status',[['cur','Current 5%+'],['exit','Exited / below 5%'],['all','All']])}</div>
+      <div class="grp"><span>Moves</span>${chips('ev',[['all','All'],['buy','Buys'],['sell','Sells']])}</div>
+      <div class="grp"><span>Period</span>${chips('days',[[30,'30d'],[90,'90d'],[366,'1y'],[1e5,'All']])}</div>
+      ${fs.iss?`<div class="grp"><span class="flag pair">Company: ${esc((latest[fs.iss]||{}).issuerEn||(latest[fs.iss]||{}).issuer||'')}</span><button class="chip" data-clear="1">✕ clear</button></div>`:''}`;
+    document.getElementById('fPos').innerHTML=`<h3>${fs.status==='cur'?'Current 5%+ positions':fs.status==='exit'?'Exited or below 5%':'All companies'} (${pos.length})</h3><table class="mini"><tr class="en"><td>Company</td><td class="num">Holding</td><td class="num">Last change</td><td>Position date</td><td>Filed</td><td class="num">Filings</td><td></td></tr>`+
+      pos.map(r=>`<tr${fs.iss===r.issCode?' style="background:var(--chip)"':''}><td><a class="link" data-iss="${esc(r.issCode)}">${esc(r.issuerEn||r.issuer)}</a> <span class="en">${esc(r.code)}${r.issuerEn?' · '+esc(r.issuer):''}</span></td><td class="num"><b>${pct(r.ratio)}</b></td><td class="num ${r.delta>0?'up':r.delta<0?'down':''}">${r.event==='New 5%+'?'new':dpt(r.delta)}</td><td class="en" style="white-space:nowrap">${esc(r.ev||'–')}</td><td class="en" style="white-space:nowrap">${r.t.slice(0,10)}</td><td class="num">${cnt[r.issCode]}</td><td><button class="chip" style="white-space:nowrap" data-sel="${esc(r.issCode)}">Filings ›</button></td></tr>`).join('')+`</table>`;
+    document.getElementById('fHist').innerHTML=`<h3 style="margin:14px 0 0">Filings (${hist.length})</h3>`+(hist.length?histTable(hist,'fil'):'<p class="sub">No filings match these filters.</p>');
+    const b=document.getElementById('dBody'); bindLinks(b);
+    b.querySelectorAll('[data-fk]').forEach(x=>x.onclick=()=>{const k=x.dataset.fk; fs[k]=k==='days'?+x.dataset.fv:x.dataset.fv; draw();});
+    b.querySelectorAll('[data-sel]').forEach(x=>x.onclick=()=>{fs.iss=fs.iss===x.dataset.sel?null:x.dataset.sel; draw(); document.getElementById('fHist').scrollIntoView({behavior:'smooth'});});
+    b.querySelectorAll('[data-clear]').forEach(x=>x.onclick=()=>{fs.iss=null; draw();});
+  }
+  openDrawer(`${esc(f.name)} <span class="flag act t-${f.tier}">${f.tier}</span>${styleTag(f.style)}`,
+    `<div class="card" style="margin-bottom:10px">${esc(f.note)}<div class="en" style="margin-top:4px">${esc(TIERLONG[f.tier])}</div></div>
+     <div class="filters" style="margin-bottom:10px"><input type="search" id="fFq" placeholder="Filter by company or ticker…"><span id="fFil" style="display:contents"></span></div>
+     <div class="card" id="fPos"></div><div id="fHist"></div>`);
+  const inp=document.getElementById('fFq'); inp.oninput=()=>{fs.q=inp.value; draw();};
+  draw();
+}
+function showView(v){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.getElementById('vTracker').hidden=v!=='tracker'; document.getElementById('vFunds').hidden=v!=='funds';
+  if(v==='funds'&&!document.getElementById('vFunds').innerHTML) renderFunds();
+  try{history.replaceState(null,'',v==='funds'?'#funds':location.pathname+location.search);}catch(e){}
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showView(b.dataset.v));
+render();
+if(location.hash==='#funds') showView('funds');
+</script>
+</body>
+</html>

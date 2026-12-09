@@ -1,0 +1,13 @@
+edinet_key.txt
+telegram_token.txt
+telegram_chat.txt
+gmail_app_password.txt
+email_settings.json
+dashboard.html
+site/
+data/filings.json
+data/filings_full.json
+data/.alert.lock
+*.log
+alert_preview.*
+__pycache__/
