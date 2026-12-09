@@ -69,6 +69,15 @@ svg text{fill:var(--mut);font-size:11px}
 .tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line);margin-bottom:10px}
 .tabs button{font:inherit;font-weight:600;padding:8px 14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mut);cursor:pointer}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.mapHead h2{font-size:22px;margin:4px 0 2px}.mapHead .stats{margin:4px 0 10px;font-size:13px}.mapHead .stats b{font-size:15px}
+#tmap{position:relative;width:100%;margin-top:6px}
+.tmB{position:absolute;border:2px solid var(--bg);border-radius:6px;overflow:hidden}
+.tmB .bh{position:absolute;left:0;top:0;right:0;height:20px;padding:2px 6px;font-weight:700;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.tmT{position:absolute;border:1px solid rgba(255,255,255,.35);color:#fff;overflow:hidden;padding:2px 4px;line-height:1.15;cursor:pointer}
+.tmT:hover{filter:brightness(1.15)}
+.tmT .nm{font-weight:600;word-break:break-word}.tmT .pc{opacity:.92}
+.tmT.multi{outline:2px solid var(--ink);outline-offset:-3px}
+.mapNote{color:var(--mut);font-size:11.5px;margin-top:8px;max-width:900px}
 .tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}@media(max-width:900px){.tiers{grid-template-columns:minmax(0,1fr)}}
 .tiers .card{border-top:3px solid var(--act)}.tiers .card.Medium{border-top-color:color-mix(in srgb,var(--act) 60%,transparent)}.tiers .card.Soft{border-top-color:color-mix(in srgb,var(--act) 30%,transparent)}
 .tiers .card .n{font-size:20px;font-weight:600}
@@ -83,7 +92,8 @@ svg text{fill:var(--mut);font-size:11px}
   <span class="sub" id="gen"></span>
   <span class="sub">Source: EDINET large shareholding reports (大量保有報告書 / 変更報告書)</span>
 </header>
-<nav class="tabs"><button data-v="tracker" class="on">Filings tracker</button><button data-v="funds">Activist funds</button></nav>
+<nav class="tabs"><button data-v="tracker" class="on">Filings tracker</button><button data-v="funds">Activist funds</button><button data-v="map">Activist map</button></nav>
+<div class="wrap" id="vMap" hidden></div>
 <div class="wrap" id="vFunds" hidden></div>
 <div class="wrap" id="vTracker">
   <div class="tiles" id="tiles"></div>
@@ -369,15 +379,88 @@ function openFund(name){
   const inp=document.getElementById('fFq'); inp.oninput=()=>{fs.q=inp.value; draw();};
   draw();
 }
+// ---------- Activist map (treemap of current 5%+ positions by group) ----------
+const MAPCOL=['#1f4e9c','#2f7fd6','#d0571d','#2a8a62','#c0313a','#8a5a2b','#c2449a','#6e8a1f','#5b3fa8','#14858a','#a87b12','#3b5bdb','#9c2f5e','#4f7d3a','#b5651d','#2b6f8f','#7a4fb3','#8f8a2b','#3d8f6f','#a3443a'];
+const mapSt={tier:'All'};
+function shortName(r){
+  let n=(r.issuerEn||'').replace(/[,.]?\s*(Co\.,?\s*Ltd\.?|CO\.,?\s*LTD\.?|Company,?\s*Limited|Corporation|CORPORATION|Corp\.?|CORP\.?|Inc\.?|INC\.?|Ltd\.?|LTD\.?|Limited|LIMITED|K\.K\.)\s*$/,'').trim();
+  if(n&&n===n.toUpperCase()&&n.length>4) n=n.toLowerCase().replace(/(^|[\s\-&.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+  return n||r.code||r.issuer;
+}
+function squarify(vals,x,y,w,h){
+  // vals: [{v,...}] sorted desc; returns same objects with x,y,w,h
+  const out=[]; let items=vals.slice(); const total=items.reduce((a,b)=>a+b.v,0); if(!total) return out;
+  const scale=w*h/total; items=items.map(o=>({...o,a:o.v*scale}));
+  function worst(row,side){const s=row.reduce((a,b)=>a+b.a,0),mx=Math.max(...row.map(o=>o.a)),mn=Math.min(...row.map(o=>o.a));return Math.max(side*side*mx/(s*s),(s*s)/(side*side*mn));}
+  let row=[];
+  while(items.length){
+    const side=Math.min(w,h), c=items[0];
+    if(!row.length||worst(row.concat(c),side)<=worst(row,side)){row.push(c);items.shift();continue;}
+    lay(); row=[];
+  }
+  if(row.length) lay();
+  return out;
+  function lay(){
+    const s=row.reduce((a,b)=>a+b.a,0);
+    if(w>=h){const rw=s/h;let yy=y;row.forEach(o=>{const hh=o.a/rw;out.push({...o,x,y:yy,w:rw,h:hh});yy+=hh;});x+=rw;w-=rw;}
+    else{const rh=s/w;let xx=x;row.forEach(o=>{const ww=o.a/rh;out.push({...o,x:xx,y,w:ww,h:rh});xx+=ww;});y+=rh;h-=rh;}
+  }
+}
+function mapData(){
+  const groups=FUNDS.filter(f=>mapSt.tier==='All'||f.tier===mapSt.tier).map(f=>({f,pos:fundStats(f).pos})).filter(g=>g.pos.length);
+  const byIss={}; groups.forEach(g=>g.pos.forEach(r=>{(byIss[r.issCode]=byIss[r.issCode]||new Set()).add(g.f.name);}));
+  groups.sort((a,b)=>b.pos.length-a.pos.length);
+  const MIN=8, big=groups.filter(g=>g.pos.length>=MIN), small=groups.filter(g=>g.pos.length<MIN);
+  const blocks=big.map((g,i)=>({name:g.f.name,tier:g.f.tier,col:MAPCOL[i%MAPCOL.length],pos:g.pos.map(r=>({r,grp:g.f.name}))}));
+  if(small.length===1) blocks.push({name:small[0].f.name,tier:small[0].f.tier,col:MAPCOL[blocks.length%MAPCOL.length],pos:small[0].pos.map(r=>({r,grp:small[0].f.name}))});
+  else if(small.length) blocks.push({name:small.length+' other groups',other:true,col:'#6b6a64',pos:small.flatMap(g=>g.pos.map(r=>({r,grp:g.f.name})))});
+  return {blocks,byIss,nGroups:groups.length,nPos:groups.reduce((a,g)=>a+g.pos.length,0)};
+}
+function renderMap(){
+  const el=document.getElementById('vMap'); const d=mapData();
+  const nCo=Object.keys(d.byIss).length, nMulti=Object.values(d.byIss).filter(s=>s.size>1).length;
+  const chips=['All','Hard','Medium','Soft'].map(t=>`<button class="chip${mapSt.tier===t?' on':''}" data-mt="${t}">${t==='All'?'All tiers':t}</button>`).join('');
+  el.innerHTML=`<div class="mapHead"><h2>Activist positions map</h2>
+    <div class="sub">Every current 5%+ stake held by the activist funds we track, grouped by fund · data as of ${esc(DATA?DATA.generated:'')}</div>
+    <div class="stats"><b>${d.nGroups}</b> funds · <b>${d.nPos}</b> positions in <b>${nCo}</b> companies · <b>${nMulti}</b> companies held by two or more funds (outlined)</div>
+    <div class="grp">${chips}</div></div><div id="tmap"></div>
+    <div class="mapNote">How to read it: each coloured block is one tracked group, sized by its number of positions. Tiles inside a block are sized for legibility (by the square root of the stake), not by money invested, so compare the printed percentages. Click a tile for the company's full filing history, or a block's name for the fund. Groups with fewer than 8 positions are combined into "other groups". These are the latest reported positions from EDINET filings, not confirmed current holdings.</div>`;
+  el.querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{mapSt.tier=b.dataset.mt;renderMap();});
+  const box=document.getElementById('tmap'); const W=box.clientWidth||1000;
+  const H=Math.max(520,Math.min(1400,Math.round(Math.sqrt(d.nPos)*95)));
+  box.style.height=H+'px';
+  const blocks=squarify(d.blocks.map(b=>({...b,v:b.pos.length})).sort((a,b)=>b.v-a.v),0,0,W,H);
+  let html='';
+  blocks.forEach(b=>{
+    html+=`<div class="tmB" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${b.col}">`;
+    html+=`<div class="bh"${b.other?'':` data-fund="${esc(b.name)}"`} title="${esc(b.name)}${b.tier?' · '+esc(b.tier)+' activist':''}">${esc(b.name)} <span style="font-weight:400;opacity:.85">(${b.pos.length})</span></div>`;
+    const tiles=squarify(b.pos.map(p=>({...p,v:Math.sqrt(p.r.ratio)})).sort((a,c)=>c.v-a.v),0,20,b.w-4,b.h-24);
+    tiles.forEach(t=>{
+      const r=t.r, area=t.w*t.h, fs=Math.max(9,Math.min(17,Math.sqrt(area)/6.5));
+      const nm=shortName(r), multi=(d.byIss[r.issCode]||new Set()).size>1;
+      const small=t.w<38||t.h<24, label=small?'':(t.w<70&&nm.length>10?(r.code||nm):nm);
+      const tip=`${r.issuerEn||r.issuer} (${r.code}) · ${pct(r.ratio)} · ${t.grp}${b.other?'':''}${multi?' · also held by '+[...d.byIss[r.issCode]].filter(n=>n!==t.grp).join(', '):''}`;
+      html+=`<div class="tmT${multi?' multi':''}" data-iss="${esc(r.issCode)}" title="${esc(tip)}" style="left:${t.x+2}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${b.col};font-size:${fs}px">`+
+        (label?`<div class="nm">${esc(label)}</div><div class="pc">${(r.ratio*100).toFixed(1)}%</div>`:'')+`</div>`;
+    });
+    html+='</div>';
+  });
+  box.innerHTML=html;
+  box.querySelectorAll('[data-iss]').forEach(e=>e.onclick=()=>openIssuer(e.dataset.iss));
+  box.querySelectorAll('[data-fund]').forEach(e=>e.onclick=()=>{showView('funds');openFund(e.dataset.fund);});
+}
+let mapRz; window.addEventListener('resize',()=>{if(!document.getElementById('vMap').hidden){clearTimeout(mapRz);mapRz=setTimeout(renderMap,150);}});
 function showView(v){
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  document.getElementById('vTracker').hidden=v!=='tracker'; document.getElementById('vFunds').hidden=v!=='funds';
+  document.getElementById('vTracker').hidden=v!=='tracker'; document.getElementById('vFunds').hidden=v!=='funds'; document.getElementById('vMap').hidden=v!=='map';
   if(v==='funds'&&!document.getElementById('vFunds').innerHTML) renderFunds();
-  try{history.replaceState(null,'',v==='funds'?'#funds':location.pathname+location.search);}catch(e){}
+  if(v==='map') renderMap();
+  try{history.replaceState(null,'',v==='tracker'?location.pathname+location.search:'#'+v);}catch(e){}
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showView(b.dataset.v));
 render();
 if(location.hash==='#funds') showView('funds');
+if(location.hash==='#map') showView('map');
 </script>
 </body>
 </html>

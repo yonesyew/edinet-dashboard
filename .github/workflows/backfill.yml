@@ -1,0 +1,39 @@
+name: Backfill history
+# One-off: fetch older 5% filings quarter by quarter, saving after each quarter so a re-run resumes.
+# Doesn't rebuild the dashboard or send alerts; the next scheduled refresh picks the data up.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "First day (YYYY-MM-DD)"
+        required: true
+        default: "2023-01-01"
+      until:
+        description: "Last day (YYYY-MM-DD)"
+        required: true
+        default: "2025-12-16"
+permissions:
+  contents: write
+concurrency:
+  group: edinet-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets to files
+        run: .github/workflows/_setup.sh
+        env:
+          EDINET_KEY: ${{ secrets.EDINET_KEY }}
+      - name: Fetch quarter by quarter
+        run: |
+          d="${{ inputs.since }}"; last="${{ inputs.until }}"
+          while [[ "$d" < "$last" || "$d" == "$last" ]]; do
+            e=$(date -d "$d +3 months -1 day" +%F); [[ "$e" > "$last" ]] && e="$last"
+            echo "== $d to $e"
+            python3 edinet_pull.py --since "$d" --until "$e" --no-build
+            .github/workflows/_commit.sh "Backfill $d to $e"
+            d=$(date -d "$e +1 day" +%F)
+          done

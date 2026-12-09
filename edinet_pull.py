@@ -598,6 +598,27 @@ def slim(x):
     return {k: v for k, v in y.items() if not (v is None or v is False or v == "" or v == [])}
 
 
+FEED_DAYS = 400
+
+
+def trim_rows(rows):
+    """Keep every filing from the last FEED_DAYS days. From older history keep only each holder's latest
+    filing per company, and only if that stake is still 5%+ (so long-held positions still show) ."""
+    cut = (datetime.datetime.now(JST) - datetime.timedelta(days=FEED_DAYS)).strftime("%Y-%m-%d")
+    seen, out = set(), []
+    for x in rows:  # newest first
+        k = (x.get("filerCode"), x.get("issCode"))
+        recent = (x.get("t") or "") >= cut
+        first = k not in seen and x.get("event") != "Correction"
+        if x.get("event") != "Correction":
+            seen.add(k)
+        if recent:
+            out.append(x)
+        elif first and (x.get("ratio") or 0) >= 0.05 and x.get("event") != "Dropped below 5%":
+            out.append(x)
+    return out
+
+
 def write_outputs(rows):
     gen = datetime.datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
     json.dump({"generated": gen, "rows": rows}, open(os.path.join(DATA, "filings_full.json"), "w", encoding="utf-8"), ensure_ascii=False)
@@ -617,6 +638,8 @@ def main():
     ap.add_argument("--since", default=None)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--build-only", action="store_true")
+    ap.add_argument("--until", default=None, help="last day to fetch (backfills)")
+    ap.add_argument("--no-build", action="store_true", help="fetch only, don't rebuild the dashboard (backfills)")
     a = ap.parse_args()
     os.makedirs(LISTS, exist_ok=True)
     os.makedirs(DOCS, exist_ok=True)
@@ -641,8 +664,9 @@ def main():
         else:
             have = sorted(f[:10] for f in os.listdir(LISTS))
             start = datetime.date.fromisoformat(have[-1]) - datetime.timedelta(days=3) if have else today - datetime.timedelta(days=30)
+        end = datetime.date.fromisoformat(a.until) if a.until else today
         metas, day = [], start
-        while day <= today:
+        while day <= end:
             ds = day.isoformat()
             recent = (today - day).days <= 3
             try:
@@ -662,7 +686,9 @@ def main():
                     print(f"  fetched {done}/{len(todo)}", flush=True)
         bad = [m["docID"] for m in todo if not cached_ok(m["docID"])]
         print(f"done; {len(bad)} still failing (re-run to retry)", flush=True)
-    write_outputs(build_rows())
+    if a.no_build:
+        return
+    write_outputs(trim_rows(build_rows()))
 
 
 if __name__ == "__main__":
