@@ -429,7 +429,9 @@ function renderMap(){
   const box=document.getElementById('tmap'); const W=box.clientWidth||1000;
   const H=Math.max(520,Math.min(1400,Math.round(Math.sqrt(d.nPos)*95)));
   box.style.height=H+'px';
-  const blocks=squarify(d.blocks.map(b=>({...b,v:b.pos.length})).sort((a,b)=>b.v-a.v),0,0,W,H);
+  const all_=d.blocks.map(b=>({...b,v:b.pos.length})); const oth=all_.find(b=>b.other), main=all_.filter(b=>!b.other).sort((a,b)=>b.v-a.v);
+  const tot=all_.reduce((a,b)=>a+b.v,0), hO=oth?Math.max(90,Math.round(H*oth.v/tot)):0;
+  const blocks=squarify(main,0,0,W,H-hO); if(oth) blocks.push({...oth,x:0,y:H-hO,w:W,h:hO});
   let html='';
   blocks.forEach(b=>{
     html+=`<div class="tmB" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${b.col}">`;
