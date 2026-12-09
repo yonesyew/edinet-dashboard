@@ -1,0 +1,29 @@
+name: Send a test alert
+on:
+  workflow_dispatch:
+    inputs:
+      docid:
+        description: "EDINET document ID to send (e.g. S100ZMBN)"
+        required: true
+        default: "S100ZMBN"
+permissions:
+  contents: write
+concurrency:
+  group: edinet-data
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets to files
+        run: .github/workflows/_setup.sh
+        env:
+          EDINET_KEY: ${{ secrets.EDINET_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_SETTINGS: ${{ secrets.EMAIL_SETTINGS }}
+      - name: Send
+        run: python3 edinet_alert.py --test "${{ inputs.docid }}" --channel email
+      - name: Save data
+        run: .github/workflows/_commit.sh "Test alert cache"
