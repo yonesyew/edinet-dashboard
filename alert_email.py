@@ -2,6 +2,7 @@
 
 Settings (next to this script):
   email_settings.json      {"from": "you.alerts@gmail.com", "to": ["boss@example.com"], "smtp": "smtp.gmail.com", "port": 587}
+                           For Brevo: add "smtp": "smtp-relay.brevo.com" and "user": "<Brevo SMTP login>"
   gmail_app_password.txt   the 16-character Gmail app password for the "from" account (never commit or share)
 """
 import datetime, html, json, os, re, smtplib, ssl
@@ -291,5 +292,5 @@ def send_email(subject, body, text):
     msg.add_alternative(body, subtype="html")
     with smtplib.SMTP(cfg.get("smtp", "smtp.gmail.com"), cfg.get("port", 587), timeout=30) as s:
         s.starttls(context=ssl.create_default_context())
-        s.login(cfg["from"], pw)
+        s.login(cfg.get("user") or cfg["from"], pw)  # "user": SMTP login when it differs from the sender (e.g. Brevo)
         s.send_message(msg)
